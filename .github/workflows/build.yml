@@ -1,0 +1,57 @@
+# Every publication to the public repo becomes a release with the stand-alone
+# Windows build - nobody has to run build.bat. The steps are thin on purpose:
+# what they do lives in funkstonks/release.py and is tested offline.
+#
+# The private developer repo carries this file too. It must never build
+# there: the trigger is the public branch (the private one is not called
+# main) and every job checks the repository's visibility. toJSON makes the
+# check fail closed - a missing field gives 'null', not 'false'.
+#
+# The release tag is v<APP_VERSION>.<run number>. Renaming this file restarts
+# the run number at 1: bump APP_VERSION in funkstonks/config.py when you do.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer publication replaces a build that is still running
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  test:
+    if: ${{ toJSON(github.event.repository.private) == 'false' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet flask -r requirements-dev.txt
+      - run: python tests/run_all.py
+
+  release:
+    needs: test
+    if: ${{ toJSON(github.event.repository.private) == 'false' }}
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet -r requirements-build.txt
+      - run: python -m funkstonks.release build ${{ github.run_number }}
+      - run: python -m funkstonks.release publish ${{ github.run_number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
