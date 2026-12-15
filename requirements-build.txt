@@ -1,0 +1,4 @@
+# The stand-alone build - the same for build.bat, build_mac.sh and the GitHub
+# workflow, so a local build and a release are made by the same PyInstaller.
+flask
+pyinstaller==6.22.3
